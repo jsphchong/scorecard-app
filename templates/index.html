@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <title>Golf Tournament</title>
     <style>
     body { 
-        font-family: Arial, Verdana, Helvetica, sans-serif; 
+        font-family: 'Inter', sans-serif; 
         padding: 20px; 
         margin: 0;
         min-height: 100vh;
@@ -36,11 +39,33 @@
     }
 
     .team-score {
-        font-family: system-ui, sans-serif; 
+        font-family: 'Inter', sans-serif; 
         font-size: 2.8rem;
         font-weight: 800;
         margin: 0;
         color: white;
+    }
+
+    /* Round 1 and Round 2 Styles */
+    .round-container {
+        display: flex;
+        justify-content: center;
+        gap: 24px;
+        margin-top: 32px;
+    }
+
+    .round-card {
+        background-color: #f4f6f8;
+        border-radius: 12px;
+        padding: 20px 40px;
+        text-align: center;
+        text-decoration: none;
+        color: black;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .round-card:hover {
+        background-color: #e2e8f0;
     }
 
     /* Team-specific colors */
@@ -76,5 +101,11 @@
             <div class="team-score" id="blue-total">0</div>
         </div>
     </div>
+    <div class="round-container">
+    <a class="round-card" href="{{ url_for('round1') }}">
+        <h2>Round 1</h2>
+        <p>2v2 Match Play Scramble</p>
+    </a>
+</div>
 </body>
 </html>
