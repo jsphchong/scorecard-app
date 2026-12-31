@@ -1,4 +1,4 @@
-from flask import Flask, render_template, abort
+from flask import Flask, render_template, abort, request, jsonify
 
 app = Flask(__name__)
 
@@ -8,6 +8,11 @@ MATCHES = [
     ("Anthony/Tim Do", "Leu/Chow"),
     ("Deadshot/Kalim", "Chet/JHC")
 ]
+
+MATCH_POINTS = {
+    match_id: {"red": 0, "blue": 0}
+    for match_id in range(1, len(MATCHES) + 1)
+}
 
 @app.route("/")
 def index():
@@ -24,6 +29,35 @@ def round1():
         "round1.html",
         matches=MATCHES
     )
+
+@app.route("/api/match/<int:match_id>/points", methods=["POST"])
+def update_match_points(match_id):
+    if match_id not in MATCH_POINTS:
+        return jsonify({"error": "Invalid match"}), 404
+
+    data = request.get_json()
+
+    MATCH_POINTS[match_id] = {
+        "red": data["red"],
+        "blue": data["blue"]
+    }
+
+    return jsonify({"success": True})
+
+@app.route("/api/scoreboard")
+def get_scoreboard():
+    red_total = sum(
+        match["red"] for match in MATCH_POINTS.values()
+    )
+
+    blue_total = sum(
+        match["blue"] for match in MATCH_POINTS.values()
+    )
+
+    return jsonify({
+        "red": red_total,
+        "blue": blue_total
+    })
 
 @app.route("/match/<int:match_id>")
 def match(match_id):

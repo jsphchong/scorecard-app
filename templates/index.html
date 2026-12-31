@@ -109,3 +109,17 @@
 </div>
 </body>
 </html>
+
+<script>
+async function updateScoreboard() {
+    const response = await fetch("/api/scoreboard");
+    const data = await response.json();
+
+    document.getElementById("red-total").textContent = data.red;
+    document.getElementById("blue-total").textContent = data.blue;
+}
+
+updateScoreboard();
+
+setInterval(updateScoreboard, 2000);
+</script>

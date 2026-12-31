@@ -69,6 +69,23 @@ const COURSE = {
   }
 };
 
+async function savePoints(redPoints, bluePoints) {
+    const response = await fetch("/api/match/{{ match_id }}/points", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            red: redPoints,
+            blue: bluePoints
+        })
+    });
+
+    if (!response.ok) {
+        console.error("Failed to save points");
+    }
+}
+
 function isValidScore(input) {
     return input.checkValidity() &&
            Number.isInteger(input.valueAsNumber);
@@ -191,6 +208,8 @@ function updatePoints(){
 
   document.getElementById("team1-points").textContent = team1Points;
   document.getElementById("team2-points").textContent = team2Points;
+
+  savePoints(team1Points, team2Points);
 }
 
 buildScorecard();
