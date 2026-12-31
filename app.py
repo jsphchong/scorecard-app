@@ -1,5 +1,7 @@
 from flask import Flask, render_template, abort, request, jsonify
 
+import db
+
 app = Flask(__name__)
 
 MATCHES = [
@@ -9,9 +11,13 @@ MATCHES = [
     ("Deadshot/Kalim", "Chet/JHC")
 ]
 
-MATCH_POINTS = {
-    match_id: {"red": 0, "blue": 0}
-    for match_id in range(1, len(MATCHES) + 1)
+COURSE = {
+    "name": "Watters Creek - Players Course",
+    "par": [3, 3, 3, 3, 4, 4, 3, 3, 4],
+    "yardages": {
+        "white_tees": [170, 104, 68, 137, 300, 279, 114, 150, 376],
+        "red_tees": [111, 81, 68, 104, 236, 241, 90, 116, 340]
+    }
 }
 
 # Listed red, blue, red, blue so that each team gets its own column on /round2
@@ -25,11 +31,6 @@ ROUND2_GROUPS = [
     {"team": "blue", "name": "Blue/Black Group 2",
      "players": "Chet, JHC, Andrew Leu, Andrew Chow"}
 ]
-
-ROUND2_POINTS = {
-    group_id: 0
-    for group_id in range(1, len(ROUND2_GROUPS) + 1)
-}
 
 @app.route("/")
 def index():
@@ -47,40 +48,66 @@ def round1():
         matches=MATCHES
     )
 
-@app.route("/api/match/<int:match_id>/points", methods=["POST"])
-def update_match_points(match_id):
-    if match_id not in MATCH_POINTS:
-        return jsonify({"error": "Invalid match"}), 404
+def calculate_totals():
+    cards = {}
+    for row in db.all_scores():
+        card = cards.setdefault((row.round, row.card_id), {"red": {}, "blue": {}})
+        card[row.team][row.hole] = row.strokes
 
-    data = request.get_json()
-
-    MATCH_POINTS[match_id] = {
-        "red": data["red"],
-        "blue": data["blue"]
-    }
-
-    return jsonify({"success": True})
+    totals = {"red": 0, "blue": 0}
+    for (round_number, _), card in cards.items():
+        if round_number == 1:
+            # Match play: a point for each hole where one team took fewer strokes
+            for hole in card["red"].keys() & card["blue"].keys():
+                if card["red"][hole] < card["blue"][hole]:
+                    totals["red"] += 1
+                elif card["blue"][hole] < card["red"][hole]:
+                    totals["blue"] += 1
+        else:
+            # +1 point per stroke under par, -1 per stroke over
+            for team, holes in card.items():
+                totals[team] += sum(
+                    COURSE["par"][hole] - strokes for hole, strokes in holes.items())
+    return totals
 
 @app.route("/api/scoreboard")
 def get_scoreboard():
-    red_total = sum(
-        match["red"] for match in MATCH_POINTS.values()
-    )
+    return jsonify(calculate_totals())
 
-    blue_total = sum(
-        match["blue"] for match in MATCH_POINTS.values()
-    )
+@app.route("/api/scores/<int:round_number>/<int:card_id>", methods=["POST"])
+def save_score(round_number, card_id):
+    card_count = {1: len(MATCHES), 2: len(ROUND2_GROUPS)}.get(round_number, 0)
+    if not 1 <= card_id <= card_count:
+        return jsonify({"error": "Invalid scorecard"}), 404
 
-    for group_id, points in ROUND2_POINTS.items():
-        if ROUND2_GROUPS[group_id - 1]["team"] == "red":
-            red_total += points
-        else:
-            blue_total += points
+    data = request.get_json(silent=True) or {}
+    team, hole, strokes = data.get("team"), data.get("hole"), data.get("strokes")
 
-    return jsonify({
-        "red": red_total,
-        "blue": blue_total
-    })
+    teams = ("red", "blue") if round_number == 1 else (ROUND2_GROUPS[card_id - 1]["team"],)
+    if team not in teams or type(hole) is not int or not 0 <= hole < len(COURSE["par"]):
+        return jsonify({"error": "Invalid team or hole"}), 400
+
+    if strokes is not None:
+        # Round 1 allows at most par + 3; round 2 has no upper limit
+        highest = COURSE["par"][hole] + 3 if round_number == 1 else 99
+        if type(strokes) is not int or not 1 <= strokes <= highest:
+            return jsonify({"error": "Invalid score"}), 400
+
+    db.save_score(round_number, card_id, team, hole, strokes)
+    return jsonify({"success": True})
+
+# Testing only: remove this route and its home page button before the tournament
+@app.route("/api/clear", methods=["POST"])
+def clear_database():
+    db.clear_scores()
+    return jsonify({"success": True})
+
+# Stop browsers showing an old copy of a scorecard, e.g. after pressing Back
+@app.after_request
+def disable_caching(response):
+    if response.mimetype == "text/html":
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 @app.route("/round2")
 def round2():
@@ -91,24 +118,16 @@ def round2():
 
 @app.route("/round2/group/<int:group_id>")
 def round2_group(group_id):
-    if group_id not in ROUND2_POINTS:
+    if not 1 <= group_id <= len(ROUND2_GROUPS):
         abort(404)
 
     return render_template(
         "round2_scorecard.html",
         group_id=group_id,
-        group=ROUND2_GROUPS[group_id - 1]
+        group=ROUND2_GROUPS[group_id - 1],
+        course=COURSE,
+        saved=db.card_scores(2, group_id, len(COURSE["par"]))
     )
-
-@app.route("/api/round2/group/<int:group_id>/points", methods=["POST"])
-def update_round2_points(group_id):
-    if group_id not in ROUND2_POINTS:
-        return jsonify({"error": "Invalid group"}), 404
-
-    data = request.get_json()
-    ROUND2_POINTS[group_id] = data["points"]
-
-    return jsonify({"success": True})
 
 @app.route("/match/<int:match_id>")
 def match(match_id):
@@ -120,7 +139,9 @@ def match(match_id):
         "match_scorecard.html",
         match_id=match_id,
         red_team=red_team,
-        blue_team=blue_team
+        blue_team=blue_team,
+        course=COURSE,
+        saved=db.card_scores(1, match_id, len(COURSE["par"]))
     )
 
 if __name__ == "__main__":

@@ -48,32 +48,17 @@
   <table id="scorecard"></table>
 </div>
 
+{% include "_save_score.html" %}
+
 <script>
-const COURSE = {
-  "name": "Watters Creek - Players Course",
-  "par": [3, 3, 3, 3, 4, 4, 3, 3, 4],
-  "white_tees": [170, 104, 68, 137, 300, 279, 114, 150, 376]
-};
-
-async function savePoints(points) {
-    const response = await fetch("/api/round2/group/{{ group_id }}/points", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ points: points })
-    });
-
-    if (!response.ok) {
-        console.error("Failed to save points");
-    }
-}
+const COURSE = {{ course|tojson }};
+const SAVED = {{ saved|tojson }}["{{ group.team }}"];
 
 function buildScorecard() {
   document.getElementById("course-title").textContent = COURSE.name;
   const table = document.getElementById("scorecard");
   const totalPar = COURSE.par.reduce((a, b) => a + b, 0);
-  const totalYardage = COURSE.white_tees.reduce((a, b) => a + b, 0);
+  const totalYardage = COURSE.yardages.white_tees.reduce((a, b) => a + b, 0);
 
   // 1. Hole Header Row
   let holeRow = `<tr><th class="row-label">Hole</th>`;
@@ -82,7 +67,7 @@ function buildScorecard() {
 
   // 2. White Tee Yardage Row
   let yardRow = `<tr><td class="row-label">White Tees</td>`;
-  COURSE.white_tees.forEach(y => yardRow += `<td>${y}</td>`);
+  COURSE.yardages.white_tees.forEach(y => yardRow += `<td>${y}</td>`);
   yardRow += `<td class="summary">${totalYardage}</td><td class="summary">-</td><td class="summary">-</td></tr>`;
 
   // 3. Par Row
@@ -94,7 +79,7 @@ function buildScorecard() {
   let scoreRow = `<tr id="score-row" class="{{ group.team }}-team">
     <td class="row-label">Score</td>`;
   COURSE.par.forEach((p, i) => {
-    scoreRow += `<td><input type="number" min="1" data-hole="${i}" oninput="updateAll()"></td>`;
+    scoreRow += `<td><input type="number" min="1" data-hole="${i}" value="${SAVED[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(2, {{ group_id }}, '{{ group.team }}', this)"></td>`;
   });
   scoreRow += `
     <td class="summary" id="total">0</td>
@@ -128,11 +113,10 @@ function updateAll() {
   document.getElementById("total").textContent = totalScore;
   document.getElementById("to-par").textContent = diff === 0 ? "E" : (diff > 0 ? `+${diff}` : diff);
   document.getElementById("points").textContent = points;
-
-  savePoints(points);
 }
 
 buildScorecard();
+updateAll();
 </script>
 </body>
 </html>
