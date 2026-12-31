@@ -17,6 +17,30 @@
         /* Tip: Add color and shadow so it stays readable over the photo */
         color: black;
     }
+    .title-row {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+    }
+    .refresh-button {
+        display: flex;
+        padding: 8px;
+        border: 1px solid #ccc;
+        border-radius: 50%;
+        background: #f4f6f8;
+        color: black;
+        cursor: pointer;
+    }
+    .refresh-button:hover {
+        background: #e2e8f0;
+    }
+    .refresh-button.spinning svg {
+        animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
     .scoreboard-container {
         display: flex;
         justify-content: center;
@@ -88,7 +112,17 @@
     </style>
 </head>
 <body>
-    <h1 class="centered-title">Tournament Scoreboard</h1>
+    <div class="title-row">
+        <h1 class="centered-title">Tournament Scoreboard</h1>
+        <button type="button" class="refresh-button" id="refresh-button"
+                onclick="refreshScores()" title="Refresh scores" aria-label="Refresh scores">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/>
+                <path d="M21 3v5h-5"/>
+            </svg>
+        </button>
+    </div>
 
     <div class="scoreboard-container">
         <div class="team-card red-team">
@@ -121,10 +155,30 @@
 <script>
 async function updateScoreboard() {
     const response = await fetch("/api/scoreboard");
+    if (!response.ok) throw new Error("Scoreboard request failed");
     const data = await response.json();
 
     document.getElementById("red-total").textContent = data.red;
     document.getElementById("blue-total").textContent = data.blue;
+}
+
+async function refreshScores() {
+    const button = document.getElementById("refresh-button");
+    button.disabled = true;
+    button.classList.add("spinning");
+
+    try {
+        // Spin for at least half a second so the click visibly does something
+        await Promise.all([
+            updateScoreboard(),
+            new Promise(resolve => setTimeout(resolve, 500))
+        ]);
+    } catch (error) {
+        alert("Could not refresh the scores. Check your connection.");
+    } finally {
+        button.disabled = false;
+        button.classList.remove("spinning");
+    }
 }
 
 async function clearDatabase() {
