@@ -18,6 +18,13 @@ def index():
         matches=MATCHES
     )
 
+@app.route("/round1")
+def round1():
+    return render_template(
+        "round1.html",
+        matches=MATCHES
+    )
+
 @app.route("/match/<int:match_id>")
 def match(match_id):
     if not 1 <= match_id <= len(MATCHES):
