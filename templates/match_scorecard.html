@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Match {{match_id}}</title>
+  <style>
+    body { 
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; 
+      padding: 20px; 
+      margin: 0;
+      min-height: 100vh;
+      background-image: url("{{ url_for('static', filename='images/golf-course.jpg') }}");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+
+    }
+    .card-wrap { max-width: 1200px; background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow-x: auto; 
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      margin: 0 auto;
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 1.2rem; color: #1b4332; }
+    select { padding: 6px 10px; font-size: 0.95rem; border-radius: 4px; border: 1px solid #ccc; }
+    table { width: 100%; border-collapse: collapse; text-align: center; }
+    th, td { border: 1px solid #ddd; padding: 8px; min-width: 38px; }
+    th { background: #fff; color: #222; }
+    .row-label { text-align: left; font-weight: bold; background: #e9ecef; color: #222; }
+    .summary { font-weight: bold; background: #f8f9fa; }
+    input[type="number"] { width: 42px; text-align: center; border: 1px solid #bbb; border-radius: 4px; padding: 4px; font-size: 1rem; }
+
+    #team1-row .row-label {
+    background-color: #dc2626;
+    color: white;
+    }
+
+    #team2-row .row-label {
+    background-color: #2563eb;
+    color: white;
+    }
+
+    .red-win {
+    background-color: #fca5a5;
+    }
+
+    .blue-win {
+    background-color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card-wrap">
+  <div class="header">
+    <h2 id="course-title"></h2>
+  </div>
+  <table id="scorecard"></table>
+</div>
+
+<script>
+const COURSE = {
+  "name": "Watters Creek - Players Course",
+    "par": [3, 3, 3, 3, 4, 4, 3, 3, 4],
+    "yardages": {
+        "white_tees": [170, 104, 68, 137, 300, 279, 114, 150, 376],
+        "red_tees": [111, 81, 68, 104, 236, 241, 90, 116, 340]
+  }
+};
+
+function isValidScore(input) {
+    return input.checkValidity() &&
+           Number.isInteger(input.valueAsNumber);
+}
+
+function buildScorecard() {
+  document.getElementById("course-title").textContent = COURSE.name;
+  const table = document.getElementById("scorecard");
+  const totalPar = COURSE.par.reduce((a, b) => a + b, 0);
+  const totalWhiteYardage = COURSE.yardages.white_tees.reduce((a, b) => a + b, 0)
+  const totalRedYardage = COURSE.yardages.red_tees.reduce((a, b) => a + b, 0)
+
+  // 1. Hole Header Row
+  let holeRow = `<tr><th class="row-label">Hole</th>`;
+  COURSE.par.forEach((_, i) => holeRow += `<th>${i + 1}</th>`);
+  holeRow += `<th>Total</th><th>To Par</th><th>Points</th></tr>`;
+
+  // 2. White Tee Yardage Row
+  let whiteTeeYardRow = `<tr id="white-tee-yardage-row"><td class="row-label">White Tees</td>`;
+  COURSE.yardages.white_tees.forEach((y) => whiteTeeYardRow += `<td>${y}</td>`)
+  whiteTeeYardRow += `<td class="summary">${totalWhiteYardage}</td><td class="summary">-</td><td class="summary">-</td></tr>`;
+
+  // 3. Red Tee Yardage Row
+  let redTeeYardRow = `<tr id="red-tee-yardage-row"><td class="row-label">Red Tees</td>`;
+  COURSE.yardages.red_tees.forEach((y) => redTeeYardRow += `<td>${y}</td>`)
+  redTeeYardRow += `<td class="summary">${totalRedYardage}</td><td class="summary">-</td><td class="summary">-</td></tr>`;  
+
+  // 4. Par Row
+  let parRow = `<tr><td class="row-label">Par</td>`;
+  COURSE.par.forEach(p => parRow += `<td>${p}</td>`);
+  parRow += `<td class="summary">${totalPar}</td><td class="summary">-</td><td class="summary">-</td></tr>`;
+
+  // 5. Team 1 Score Input Row
+  let team1ScoreRow =  `<tr id="team1-row">
+    <td class="row-label">{{ red_team }}</td>`;;
+  COURSE.par.forEach((p, i) => {
+    team1ScoreRow += `<td><input type="number" min="1"  max="${p + 3}" data-hole="${i}" oninput="updateAll()"></td>`;
+  });
+  team1ScoreRow += `
+    <td class="summary" id="team1-total">0</td>
+    <td class="summary" id="team1-to-par">E</td>
+    <td class="summary" id="team1-points">0</td>
+</tr>`;
+
+  // 6. Team 2 Score Input Row
+  let team2ScoreRow = `<tr id="team2-row">
+    <td class="row-label">{{ blue_team }}</td>`;
+  COURSE.par.forEach((p, i) => {
+    team2ScoreRow += `<td><input type="number" min="1" max="${p + 3}" data-hole="${i}" oninput="updateAll()"></td>`;
+  });
+  team2ScoreRow += `
+    <td class="summary" id="team2-total">0</td>
+    <td class="summary" id="team2-to-par">E</td>
+    <td class="summary" id="team2-points">0</td>
+</tr>`;
+
+  table.innerHTML = holeRow + whiteTeeYardRow + redTeeYardRow + parRow + team1ScoreRow + team2ScoreRow
+
+}
+
+function updateAll(){
+  updateTeamTotals("team1");
+  updateTeamTotals("team2");
+  updatePoints();
+}
+
+function updateTeamTotals(teamId) {
+  const inputs = document.querySelectorAll(`#${teamId}-row input`);
+  let totalScore = 0;
+  let playedPar = 0;
+
+  inputs.forEach(input => {
+    const val = input.valueAsNumber;
+    const holeIdx = parseInt(input.dataset.hole, 10);
+
+    if (input.checkValidity() && Number.isInteger(val)) {
+        totalScore += val;
+        playedPar += COURSE.par[holeIdx];
+    }
+  });
+
+  document.getElementById(`${teamId}-total`).textContent = totalScore;
+  
+  const diff = totalScore - playedPar;
+  const toParEl = document.getElementById(`${teamId}-to-par`);
+  toParEl.textContent = playedPar === 0 || diff === 0 ? "E" : (diff > 0 ? `+${diff}` : diff);
+}
+
+function updatePoints(){
+  const team1Inputs = document.querySelectorAll("#team1-row input");
+  const team2Inputs = document.querySelectorAll("#team2-row input");
+  let team1Points = 0;
+  let team2Points = 0;
+
+  for (let i = 0; i < COURSE.par.length; i++) {
+    const score1 = team1Inputs[i].valueAsNumber;
+    const score2 = team2Inputs[i].valueAsNumber;
+    const cell1 = team1Inputs[i].closest("td");
+    const cell2 = team2Inputs[i].closest("td");
+
+    // Only compare if BOTH teams have entered a valid score for hole i
+    if (
+    team1Inputs[i].checkValidity() &&
+    team2Inputs[i].checkValidity() &&
+    Number.isInteger(score1) &&
+    Number.isInteger(score2)
+    ) {
+      cell1.classList.remove("red-win");
+      cell2.classList.remove("blue-win");
+
+      if (score1 < score2) {
+        team1Points += 1;
+        cell1.classList.add("red-win");
+      } else if (score2 < score1) {
+        team2Points += 1;
+        cell2.classList.add("blue-win");
+      }
+    }
+  }
+
+  document.getElementById("team1-points").textContent = team1Points;
+  document.getElementById("team2-points").textContent = team2Points;
+}
+
+buildScorecard();
+</script>
+</body>
+</html>
