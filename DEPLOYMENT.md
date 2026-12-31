@@ -12,18 +12,9 @@ These steps are for the owner of the GitHub repo (`jsphchong/scorecard-app`). On
 4. Pick `scorecard-app` from the list. If it isn't there, click **Adjust GitHub App Permissions**.
 5. Keep the default settings and click **Deploy**.
 
-The site won't work yet. It needs the database in step 3.
+The site won't work yet. It needs the database in step 2.
 
-## 2. Give Steven access
-
-**The free plan doesn't allow inviting anyone to a Vercel project.** Choose one:
-
-- **Free (suggested):** no Vercel access for Steven. Code changes still go through GitHub. You handle anything in the Vercel dashboard, such as settings and logs.
-- **Paid:** upgrade under **Settings → Billing → Upgrade** to Pro, then invite `stevenylim17@gmail.com` as a team member. It is $20 a month including your seat, plus $20 a month for Steven's. A free read-only Viewer seat is also available on Pro if Steven only needs to look.
-
-After setup, check that a change merged by Steven shows up under **Deployments**. Vercel's documentation doesn't clearly say whether it will on the free plan with a public repo.
-
-## 3. Add the database (Neon)
+## 2. Add the database (Neon)
 
 You don't need to set anything up on Neon's own site or create any tables.
 
@@ -35,7 +26,7 @@ You don't need to set anything up on Neon's own site or create any tables.
 
 Menu names may differ a little from these.
 
-## 4. Check it works
+## 3. Check it works
 
 Open the site, enter a score, then reload the page. The score should still be there, and the home page total should include it.
 
