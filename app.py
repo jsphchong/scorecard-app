@@ -129,12 +129,6 @@ def save_score(round_number, card_id):
     db.save_score(round_number, card_id, team, hole, strokes)
     return jsonify({"success": True})
 
-# Testing only: remove this route and its home page button before the tournament
-@app.route("/api/clear", methods=["POST"])
-def clear_database():
-    db.clear_scores()
-    return jsonify({"success": True})
-
 # Stop browsers showing an old copy of a scorecard, e.g. after pressing Back
 @app.after_request
 def disable_caching(response):
