@@ -32,6 +32,13 @@ scores = Table(
     Column("strokes", Integer, nullable=False),
 )
 
+closest_to_pin = Table(
+    "closest_to_pin",
+    metadata,
+    Column("player", String(100), primary_key=True),
+    Column("distance_inches", Integer, nullable=False)
+)
+
 metadata.create_all(engine)
 
 
@@ -49,7 +56,32 @@ def save_score(round_number, card_id, team, hole, strokes):
         statement = dialect.insert(scores).values(**key, strokes=strokes)
         conn.execute(statement.on_conflict_do_update(
             index_elements=list(key), set_={"strokes": strokes}))
+        
+def save_ctp_distance(player, distance_inches):
+    dialect = (
+        postgresql
+        if engine.dialect.name == "postgresql"
+        else sqlite
+    )
 
+    statement = dialect.insert(closest_to_pin).values(
+        player=player,
+        distance_inches=distance_inches
+    )
+
+    with engine.begin() as conn:
+        conn.execute(statement.on_conflict_do_update(
+            index_elements=["player"],
+            set_={"distance_inches": distance_inches}
+        ))
+
+def get_ctp_leaderboard():
+    query = select(closest_to_pin).order_by(
+        closest_to_pin.c.distance_inches.asc()
+    )
+
+    with engine.connect() as conn:
+        return conn.execute(query).all()
 
 def all_scores():
     with engine.connect() as conn:

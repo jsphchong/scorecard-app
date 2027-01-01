@@ -1,4 +1,4 @@
-from flask import Flask, render_template, abort, request, jsonify
+from flask import Flask, render_template, abort, request, jsonify, redirect, url_for
 
 import db
 
@@ -46,6 +46,39 @@ def round1():
     return render_template(
         "round1.html",
         matches=MATCHES
+    )
+
+@app.route("/round1/closest-to-pin", methods=["GET", "POST"])
+def ctp():
+    players = sorted({
+        player.strip()
+        for match in MATCHES
+        for pair in match
+        for player in pair.split("/")
+    })
+
+    if request.method == "POST":
+        player = request.form.get("player")
+        feet = request.form.get("feet", type=int)
+        inches = request.form.get("inches", type=int)
+
+        if (
+            player not in players
+            or feet is None
+            or inches is None
+            or feet < 0
+            or not 0 <= inches <= 11
+        ):
+            abort(400)
+
+        db.save_ctp_distance(player, feet * 12 + inches)
+
+        return redirect(url_for("ctp"))
+
+    return render_template(
+        "closest_to_pin.html",
+        players=players,
+        leaderboard=db.get_ctp_leaderboard()
     )
 
 def calculate_totals():

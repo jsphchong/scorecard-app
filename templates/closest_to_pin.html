@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Closest to the Pin</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            padding:20px;
+            margin: 0;
+            min-height: 100vh;
+        }
+        .return-container{
+            display: flex;
+            justify-content: left;
+            align-items: left;
+            gap: 24px;
+        }
+        .return-card {
+            background-color: gray;
+            border-radius: 12px;
+            padding: 20px 40px;
+            text-align: center;
+            text-decoration: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            background: linear-gradient(to bottom, #e0e0e0 60%, #c8c8c8 100%);
+        }
+    </style>
+</head>
+<body>
+    <div class="return-container">
+        <a class="return-card" href="{{ url_for('round1') }}">Back to Round 1</a>
+    </div>
+
+    <h1>Closest to the Pin Challenge</h1>
+    <h2>Hole 7</h2>
+
+    <!-- Leaderboard -->
+    <table>
+        <tr>
+            <th>Rank</th>
+            <th>Player</th>
+            <th>Distance</th>
+        </tr>
+
+        {% for entry in leaderboard %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ entry.player }}</td>
+            <td>
+                {{ entry.distance_inches // 12 }} ft
+                {{ entry.distance_inches % 12 }} in
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <!-- Submission Form -->
+    <h2>Submit Your Distance</h2>
+
+    <form method="POST" action="{{ url_for('ctp') }}">
+        <label for="player">Player:</label>
+        <select name="player" id="player" required>
+            <option value="">Select player</option>
+
+            {% for player in players %}
+                <option value="{{ player }}">
+                    {{ player }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <label for="feet">Feet:</label>
+        <input type="number" name="feet" id="feet" min="0" required>
+
+        <label for="inches">Inches:</label>
+        <input type="number" name="inches" id="inches"
+               min="0" max="11" required>
+
+        <button type="submit">Submit Distance</button>
+    </form>
+
+</body>
+</html>
