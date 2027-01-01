@@ -162,10 +162,6 @@
         <p>4-Person Scramble</p>
     </a>
 </div>
-    <!-- Testing only: remove before the tournament -->
-    <p style="text-align: center; margin-top: 48px;">
-        <button type="button" onclick="clearDatabase()">Clear all scores (testing)</button>
-    </p>
 </body>
 </html>
 
@@ -196,14 +192,6 @@ async function refreshScores() {
         button.disabled = false;
         button.classList.remove("spinning");
     }
-}
-
-async function clearDatabase() {
-    if (!confirm("Delete every saved score? This cannot be undone.")) return;
-
-    const response = await fetch("/api/clear", { method: "POST" });
-    if (!response.ok) alert("Could not clear the scores.");
-    updateScoreboard();
 }
 
 updateScoreboard();
