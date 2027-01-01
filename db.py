@@ -1,8 +1,9 @@
 """Score storage: one row per hole, per team, per scorecard."""
 import os
+import time
 from pathlib import Path
 
-from sqlalchemy import (Column, Integer, MetaData, String, Table,
+from sqlalchemy import (Column, Float, Integer, MetaData, String, Table,
                         create_engine, delete, select)
 from sqlalchemy.dialects import postgresql, sqlite
 
@@ -32,6 +33,16 @@ scores = Table(
     Column("strokes", Integer, nullable=False),
 )
 
+# When each score was first entered, so the win probability chart can follow that order
+score_times = Table(
+    "score_times", metadata,
+    Column("round", Integer, primary_key=True),
+    Column("card_id", Integer, primary_key=True),
+    Column("team", String(4), primary_key=True),
+    Column("hole", Integer, primary_key=True),
+    Column("reported_at", Float, nullable=False),
+)
+
 metadata.create_all(engine)
 
 
@@ -41,19 +52,30 @@ def save_score(round_number, card_id, team, hole, strokes):
 
     with engine.begin() as conn:
         if strokes is None:
-            conn.execute(delete(scores).where(
-                *(scores.c[name] == value for name, value in key.items())))
+            for table in (scores, score_times):
+                conn.execute(delete(table).where(
+                    *(table.c[name] == value for name, value in key.items())))
             return
 
         dialect = postgresql if engine.dialect.name == "postgresql" else sqlite
         statement = dialect.insert(scores).values(**key, strokes=strokes)
         conn.execute(statement.on_conflict_do_update(
             index_elements=list(key), set_={"strokes": strokes}))
+        # Correcting a score keeps its original time
+        conn.execute(dialect.insert(score_times).values(**key, reported_at=time.time())
+                     .on_conflict_do_nothing(index_elements=list(key)))
 
 
 def all_scores():
     with engine.connect() as conn:
         return conn.execute(select(scores)).all()
+
+
+def report_times():
+    """Return {(round, card_id, team, hole): time the score was first entered}."""
+    with engine.connect() as conn:
+        return {(row.round, row.card_id, row.team, row.hole): row.reported_at
+                for row in conn.execute(select(score_times))}
 
 
 def card_scores(round_number, card_id, holes):
@@ -71,3 +93,4 @@ def card_scores(round_number, card_id, holes):
 def clear_scores():
     with engine.begin() as conn:
         conn.execute(delete(scores))
+        conn.execute(delete(score_times))
