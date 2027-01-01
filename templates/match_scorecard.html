@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Match {{match_id}}</title>
   <style>
     body { 
@@ -16,7 +17,7 @@
       background-attachment: fixed;
 
     }
-    .card-wrap { max-width: 1200px; background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow-x: auto; 
+    .card-wrap { max-width: 1200px; background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); 
       background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(8px);
       margin: 0 auto;
@@ -48,15 +49,51 @@
     .blue-win {
     background-color: #93c5fd;
     }
+
+    .nav { display: flex; gap: 8px; margin-bottom: 12px; }
+    .nav-button { padding: 8px 14px; border: 1px solid #1b4332; border-radius: 6px; background: #fff; color: #1b4332; font-size: 0.9rem; font-weight: bold; text-decoration: none; }
+
+    /* Only the table scrolls sideways; the title above it stays put */
+    .table-scroll { overflow-x: auto; }
+    /* Separate borders so they travel with the pinned cells */
+    table { border-collapse: separate; border-spacing: 0; }
+    th, td { white-space: nowrap; border-width: 0 1px 1px 0; }
+    tr:first-child > * { border-top-width: 1px; }
+    tr > :first-child { border-left-width: 1px; }
+
+    /* Pinned columns: names on the left; Total, To Par, Points on the right */
+    .row-label { position: sticky; left: 0; z-index: 1; }
+    tr > :nth-last-child(-n+3) { position: sticky; z-index: 1; width: 44px; min-width: 44px; padding-left: 4px; padding-right: 4px; }
+    tr > :nth-last-child(3) { right: 106px; border-left: 2px solid #bbb; }
+    tr > :nth-last-child(2) { right: 53px; }
+    tr > :nth-last-child(1) { right: 0; }
+    td:nth-last-child(-n+3) { background: #f8f9fa; }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .card-wrap { padding: 10px; }
+      th, td { padding: 6px 3px; font-size: 0.8rem; }
+      input[type="number"] { width: 34px; padding: 4px 0; }
+      .row-label { width: 56px; min-width: 56px; max-width: 56px; white-space: normal; overflow-wrap: anywhere; }
+      tr > :nth-last-child(-n+3) { padding-left: 2px; padding-right: 2px; font-size: 0.7rem; }
+      /* Each right offset is the total width (content + 5px) of the columns after it */
+      tr > :nth-last-child(3) { width: 28px; min-width: 28px; right: 56px; }
+      tr > :nth-last-child(2) { width: 24px; min-width: 24px; right: 27px; }
+      tr > :nth-last-child(1) { width: 22px; min-width: 22px; }
+      tr:first-child > :nth-last-child(-n+3) { white-space: normal; font-size: 0.6rem; }
+    }
   </style>
 </head>
 <body>
 
 <div class="card-wrap">
+  <nav class="nav"><a class="nav-button" href="{{ url_for('index') }}">&larr; Scoreboard</a><a class="nav-button" href="{{ url_for('round1') }}">Round 1</a></nav>
   <div class="header">
     <h2 id="course-title"></h2>
   </div>
-  <table id="scorecard"></table>
+  <div class="table-scroll">
+    <table id="scorecard"></table>
+  </div>
 </div>
 
 {% include "_save_score.html" %}
@@ -80,15 +117,15 @@ function buildScorecard() {
   // 1. Hole Header Row
   let holeRow = `<tr><th class="row-label">Hole</th>`;
   COURSE.par.forEach((_, i) => holeRow += `<th>${i + 1}</th>`);
-  holeRow += `<th>Total</th><th>To Par</th><th>Points</th></tr>`;
+  holeRow += `<th>Total</th><th>To Par</th><th>Pts</th></tr>`;
 
   // 2. White Tee Yardage Row
-  let whiteTeeYardRow = `<tr id="white-tee-yardage-row"><td class="row-label">White Tees</td>`;
+  let whiteTeeYardRow = `<tr id="white-tee-yardage-row"><td class="row-label">Whites</td>`;
   COURSE.yardages.white_tees.forEach((y) => whiteTeeYardRow += `<td>${y}</td>`)
   whiteTeeYardRow += `<td class="summary">${totalWhiteYardage}</td><td class="summary">-</td><td class="summary">-</td></tr>`;
 
   // 3. Red Tee Yardage Row
-  let redTeeYardRow = `<tr id="red-tee-yardage-row"><td class="row-label">Red Tees</td>`;
+  let redTeeYardRow = `<tr id="red-tee-yardage-row"><td class="row-label">Reds</td>`;
   COURSE.yardages.red_tees.forEach((y) => redTeeYardRow += `<td>${y}</td>`)
   redTeeYardRow += `<td class="summary">${totalRedYardage}</td><td class="summary">-</td><td class="summary">-</td></tr>`;  
 
@@ -99,7 +136,7 @@ function buildScorecard() {
 
   // 5. Team 1 Score Input Row
   let team1ScoreRow =  `<tr id="team1-row">
-    <td class="row-label">{{ red_team }}</td>`;;
+    <td class="row-label">{% for player in red_team.split('/') %}<div>{{ player }}</div>{% endfor %}</td>`;;
   COURSE.par.forEach((p, i) => {
     team1ScoreRow += `<td><input type="number" min="1"  max="${p + 3}" data-hole="${i}" value="${SAVED.red[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(1, {{ match_id }}, 'red', this)"></td>`;
   });
@@ -111,7 +148,7 @@ function buildScorecard() {
 
   // 6. Team 2 Score Input Row
   let team2ScoreRow = `<tr id="team2-row">
-    <td class="row-label">{{ blue_team }}</td>`;
+    <td class="row-label">{% for player in blue_team.split('/') %}<div>{{ player }}</div>{% endfor %}</td>`;
   COURSE.par.forEach((p, i) => {
     team2ScoreRow += `<td><input type="number" min="1" max="${p + 3}" data-hole="${i}" value="${SAVED.blue[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(1, {{ match_id }}, 'blue', this)"></td>`;
   });
