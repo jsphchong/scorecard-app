@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from sqlalchemy import (Column, Float, Integer, MetaData, String, Table,
-                        create_engine, delete, select)
+                        create_engine, delete, select, update)
 from sqlalchemy.dialects import postgresql, sqlite
 
 
@@ -53,25 +53,45 @@ score_times = Table(
 metadata.create_all(engine)
 
 
-def save_score(round_number, card_id, team, hole, strokes):
-    """Store one hole's strokes. Passing None removes the score."""
+def save_score(round_number, card_id, team, hole, strokes, expected):
+    """Store one hole's strokes, but only if the saved score is still `expected`.
+
+    None means no score, so passing strokes=None removes it. Returns False,
+    changing nothing, if someone else has saved a different score.
+    """
     key = {"round": round_number, "card_id": card_id, "team": team, "hole": hole}
 
-    with engine.begin() as conn:
-        if strokes is None:
-            for table in (scores, score_times):
-                conn.execute(delete(table).where(
-                    *(table.c[name] == value for name, value in key.items())))
-            return
+    def this_hole(table):
+        return [table.c[name] == value for name, value in key.items()]
 
-        dialect = postgresql if engine.dialect.name == "postgresql" else sqlite
-        statement = dialect.insert(scores).values(**key, strokes=strokes)
-        conn.execute(statement.on_conflict_do_update(
-            index_elements=list(key), set_={"strokes": strokes}))
-        # Correcting a score keeps its original time
-        conn.execute(dialect.insert(score_times).values(**key, reported_at=time.time())
-                     .on_conflict_do_nothing(index_elements=list(key)))
-        
+    dialect = postgresql if engine.dialect.name == "postgresql" else sqlite
+
+    with engine.begin() as conn:
+        # The check and the write are one statement, so two saves can't both succeed
+        if strokes is None:
+            statement = delete(scores).where(*this_hole(scores), scores.c.strokes == expected)
+        elif expected is None:
+            statement = (dialect.insert(scores).values(**key, strokes=strokes)
+                         .on_conflict_do_nothing(index_elements=list(key)))
+        else:
+            statement = (update(scores).where(*this_hole(scores), scores.c.strokes == expected)
+                         .values(strokes=strokes))
+
+        if not conn.execute(statement).rowcount:
+            # Still a success if the score is already what was asked for, e.g. a retry
+            current = conn.execute(
+                select(scores.c.strokes).where(*this_hole(scores))).scalar_one_or_none()
+            return current == strokes
+
+        if strokes is None:
+            conn.execute(delete(score_times).where(*this_hole(score_times)))
+        else:
+            # Correcting a score keeps its original time
+            conn.execute(dialect.insert(score_times).values(**key, reported_at=time.time())
+                         .on_conflict_do_nothing(index_elements=list(key)))
+        return True
+
+
 def save_ctp_distance(player, distance_inches):
     dialect = (
         postgresql

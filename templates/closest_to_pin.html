@@ -14,11 +14,18 @@
             margin: 0;
             min-height: 100vh;
         }
-        .return-container{
-            display: flex;
-            justify-content: left;
-            align-items: left;
-            gap: 24px;
+        .nav { display: flex; }
+        /* Same button as the scorecard pages */
+        .nav-button {
+            padding: 8px 14px;
+            border: 1px solid #1b4332;
+            border-radius: 6px;
+            background: #fff;
+            color: #1b4332;
+            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+            font-size: 0.9rem;
+            font-weight: bold;
+            text-decoration: none;
         }
         .centered-title {
             text-align: center;
@@ -52,15 +59,6 @@
             height: auto;
             border-radius: 12px;
             margin: 0 auto;
-        }
-        .return-card {
-            background-color: gray;
-            border-radius: 12px;
-            padding: 20px 40px;
-            text-align: center;
-            text-decoration: none;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-            background: linear-gradient(to bottom, #e0e0e0 60%, #c8c8c8 100%);
         }
         .table-container {
             width: 100%;
@@ -150,9 +148,9 @@
     </style>
 </head>
 <body>
-    <div class="return-container">
-        <a class="return-card" href="{{ url_for('round1') }}">Back to Round 1</a>
-    </div>
+    <nav class="nav">
+        <a class="nav-button" href="{{ url_for('round1') }}">&larr; Round 1</a>
+    </nav>
 
     <div class="challenge-header">
         <h1>Closest to the Pin Challenge</h1>

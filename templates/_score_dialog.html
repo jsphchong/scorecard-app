@@ -1,0 +1,182 @@
+<style>
+  .score-box { width: 42px; height: 32px; padding: 0; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222; font: inherit; font-size: 1rem; cursor: pointer; }
+  #score-dialog { box-sizing: border-box; width: min(340px, 92vw); border: none; border-radius: 12px; padding: 20px; box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+  #score-dialog::backdrop { background: rgba(0,0,0,0.5); }
+  #score-dialog h3 { margin: 0 0 4px; color: #1b4332; }
+  #score-dialog p { margin: 4px 0 12px; }
+  #score-dialog #score-options-label { margin: 0 0 8px; font-weight: bold; }
+  #score-status { min-height: 1.2em; font-weight: bold; color: #b91c1c; }
+  #score-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #score-dialog button { padding: 12px 0; border: 1px solid #1b4332; border-radius: 6px; background: #fff; color: #1b4332; font: inherit; font-weight: bold; cursor: pointer; }
+  #score-dialog button[aria-pressed="true"], #score-save { background: #1b4332 !important; color: #fff !important; }
+  #score-dialog button:disabled { opacity: 0.4; cursor: default; }
+  #score-clear { width: 100%; margin-top: 8px; }
+  #score-other-row { display: block; margin-top: 12px; }
+  #score-other-row[hidden] { display: none; }
+  #score-other { width: 64px; padding: 6px; font-size: 1rem; }
+  .score-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+
+  @media (max-width: 600px) {
+    .score-box { width: 34px; }
+  }
+</style>
+
+<dialog id="score-dialog" aria-labelledby="score-title">
+  <h3 id="score-title"></h3>
+  <p id="score-who"></p>
+  <p id="score-status" role="status"></p>
+  <p id="score-options-label">Number of strokes</p>
+  <div id="score-options" role="group" aria-labelledby="score-options-label"></div>
+  <button type="button" id="score-clear" data-score="">No score</button>
+  <label id="score-other-row">Higher score: <input type="number" id="score-other" inputmode="numeric" max="99"></label>
+  <div class="score-actions">
+    <button type="button" id="score-cancel">Cancel</button>
+    <button type="button" id="score-save">Save</button>
+  </div>
+</dialog>
+
+<script>
+// Scores are only saved from the dialog. It loads the latest scores when it opens,
+// and the server refuses the save if the score has changed since then.
+function initScoring({ round, cardId, card, maxButton, allowHigher, onChange }) {
+    const url = `/api/scores/${round}/${cardId}`;
+    const byId = id => document.getElementById(id);
+    const dialog = byId("score-dialog");
+    const other = byId("score-other");
+    let editing = null;  // the hole the dialog is open for
+
+    const label = score => score === null ? "no score" : score;
+
+    function show(latest) {
+        Object.assign(card, latest);
+        document.querySelectorAll(".score-box").forEach(box => {
+            const score = card[box.dataset.team][box.dataset.hole];
+            box.textContent = score ?? "";
+            box.setAttribute("aria-label",
+                `Hole ${Number(box.dataset.hole) + 1}, ${box.dataset.team} team: ${label(score)}`);
+        });
+        onChange();
+    }
+
+    async function request(options) {
+        const response = await fetch(url, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(10000),
+            ...options
+        });
+        // 409 means someone else changed the score; the reply holds the latest card
+        if (!response.ok && response.status !== 409) {
+            throw new Error(`Request failed: ${response.status}`);
+        }
+        return { conflict: response.status === 409, latest: await response.json() };
+    }
+
+    function select(score) {
+        editing.choice = score;
+        dialog.querySelectorAll("button[data-score]").forEach(button => {
+            button.setAttribute("aria-pressed", button.dataset.score === String(score ?? ""));
+        });
+    }
+
+    function setBusy(busy) {
+        dialog.querySelectorAll("button[data-score], #score-save, #score-other")
+              .forEach(control => control.disabled = busy);
+    }
+
+    // Take the latest score as the one being edited, and select it
+    function startFrom(score) {
+        editing.expected = score;
+        other.value = score > editing.max ? score : "";
+        select(score);
+        setBusy(false);
+    }
+
+    async function open(box) {
+        const { team } = box.dataset;
+        const hole = Number(box.dataset.hole);
+        const session = editing = { team, hole, max: maxButton(hole) };
+        const shown = card[team][hole];
+
+        byId("score-title").textContent = `Hole ${hole + 1} (par ${box.dataset.par})`;
+        byId("score-who").textContent = box.dataset.name;
+        byId("score-status").textContent = "Checking for new scores…";
+        byId("score-options").innerHTML = Array.from({ length: session.max }, (_, i) =>
+            `<button type="button" data-score="${i + 1}">${i + 1}</button>`).join("");
+        byId("score-other-row").hidden = !allowHigher;
+        other.min = session.max + 1;
+        other.value = "";
+        select(shown);
+        setBusy(true);
+        dialog.showModal();
+
+        try {
+            const { latest } = await request();
+            show(latest);
+            if (editing !== session) return;  // closed or reopened while loading
+            const score = card[team][hole];
+            byId("score-status").textContent = score === shown ? ""
+                : `Updated: this hole now shows ${label(score)}.`;
+            startFrom(score);
+        } catch (error) {
+            console.error(error);
+            if (editing === session) {
+                byId("score-status").textContent =
+                    "Couldn't check for new scores. Check your connection, then try again.";
+            }
+        }
+    }
+
+    async function save() {
+        const session = editing;
+        const { team, hole, expected, choice } = session;
+
+        if (choice !== null && (!Number.isInteger(choice) || choice < 1 || choice > 99)) {
+            byId("score-status").textContent = "Enter a score from 1 to 99.";
+            return;
+        }
+
+        byId("score-status").textContent = "Saving…";
+        setBusy(true);
+
+        try {
+            const { conflict, latest } = await request({
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ team: team, hole: hole, strokes: choice, expected: expected })
+            });
+            show(latest);
+            if (editing !== session) return;
+            if (conflict) {
+                const score = card[team][hole];
+                byId("score-status").textContent =
+                    `Not saved. Someone else changed this hole to ${label(score)}. Check it, then save again if needed.`;
+                startFrom(score);
+            } else {
+                dialog.close();
+            }
+        } catch (error) {
+            console.error(error);
+            if (editing === session) {
+                byId("score-status").textContent = "Didn't save. Check your connection and try again.";
+                setBusy(false);
+            }
+        }
+    }
+
+    document.querySelectorAll(".score-box").forEach(box => box.addEventListener("click", () => open(box)));
+    dialog.addEventListener("click", event => {
+        const button = event.target.closest("button[data-score]");
+        if (button) {
+            other.value = "";
+            select(button.dataset.score === "" ? null : Number(button.dataset.score));
+        }
+    });
+    other.addEventListener("input", () => select(other.valueAsNumber));
+    byId("score-save").addEventListener("click", save);
+    byId("score-cancel").addEventListener("click", () => dialog.close());
+    // "close" fires late, so a dialog that has already been reopened keeps its hole
+    dialog.addEventListener("close", () => { if (!dialog.open) editing = null; });
+
+    show(card);
+}
+</script>

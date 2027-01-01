@@ -22,6 +22,15 @@
         text-align: center;
         /* Tip: Add color and shadow so it stays readable over the photo */
         color: black;
+        /* Shrinks with the screen so the title fits on two lines on phones */
+        font-size: clamp(1rem, 5vw, 2rem);
+        text-wrap: balance;
+      }
+      /* Pull the date up under the title */
+      .event-date {
+        text-align: center;
+        font-weight: 600;
+        margin: -12px 0 20px;
       }
       .title-row {
         display: flex;
@@ -226,7 +235,7 @@
   </head>
   <body>
     <div class="title-row">
-      <h1 class="centered-title">Tournament Scoreboard</h1>
+      <h1 class="centered-title">Watters Cup Tournament Scoreboard</h1>
       <button
         type="button"
         class="refresh-button"
@@ -251,6 +260,7 @@
         </svg>
       </button>
     </div>
+    <p class="event-date">January 2, 2027</p>
 
     <div class="scoreboard-container">
       <div class="team-card red-team">
