@@ -30,7 +30,6 @@
     th { background: #fff; color: #222; }
     .row-label { text-align: left; font-weight: bold; background: #e9ecef; color: #222; }
     .summary { font-weight: bold; background: #f8f9fa; }
-    input[type="number"] { width: 42px; text-align: center; border: 1px solid #bbb; border-radius: 4px; padding: 4px; font-size: 1rem; }
 
     #team1-row .row-label {
     background-color: #dc2626;
@@ -71,9 +70,10 @@
 
     @media (max-width: 600px) {
       body { padding: 10px; }
+      .nav { gap: 6px; flex-wrap: wrap; }
+      .nav-button { padding: 8px; font-size: 0.78rem; white-space: nowrap; }
       .card-wrap { padding: 10px; }
       th, td { padding: 6px 3px; font-size: 0.8rem; }
-      input[type="number"] { width: 34px; padding: 4px 0; }
       .row-label { width: 56px; min-width: 56px; max-width: 56px; white-space: normal; overflow-wrap: anywhere; }
       tr > :nth-last-child(-n+3) { padding-left: 2px; padding-right: 2px; font-size: 0.7rem; }
       /* Each right offset is the total width (content + 5px) of the columns after it */
@@ -82,12 +82,27 @@
       tr > :nth-last-child(1) { width: 22px; min-width: 22px; }
       tr:first-child > :nth-last-child(-n+3) { white-space: normal; font-size: 0.6rem; }
     }
+    /* Tall screens: filling them would cut the lettering off the sides of the photo,
+       so fit it to the width along the bottom. A fixed layer also stays put on iPhones. */
+    @media (orientation: portrait) {
+      body { background-image: none; }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        /* The gradient fades the top edge of the photo (56.25vw tall) into the color */
+        background:
+          linear-gradient(#33476b, transparent) left bottom 36.25vw / 100% 20vw no-repeat,
+          #33476b url("{{ url_for('static', filename='images/golf-course.jpg') }}") bottom center / 100% auto no-repeat;
+      }
+    }
   </style>
 </head>
 <body>
 
 <div class="card-wrap">
-  <nav class="nav"><a class="nav-button" href="{{ url_for('index') }}">&larr; Scoreboard</a><a class="nav-button" href="{{ url_for('round1') }}">Round 1</a></nav>
+  <nav class="nav"><a class="nav-button" href="{{ url_for('index') }}">&larr; Scoreboard</a><a class="nav-button" href="{{ url_for('round1') }}">Round 1</a><a class="nav-button" href="{{ url_for('ctp') }}">Hole 7 Challenge</a></nav>
   <div class="header">
     <h2 id="course-title"></h2>
   </div>
@@ -96,16 +111,11 @@
   </div>
 </div>
 
-{% include "_save_score.html" %}
+{% include "_score_dialog.html" %}
 
 <script>
 const COURSE = {{ course|tojson }};
 const SAVED = {{ saved|tojson }};
-
-function isValidScore(input) {
-    return input.checkValidity() &&
-           Number.isInteger(input.valueAsNumber);
-}
 
 function buildScorecard() {
   document.getElementById("course-title").textContent = COURSE.name;
@@ -138,7 +148,7 @@ function buildScorecard() {
   let team1ScoreRow =  `<tr id="team1-row">
     <td class="row-label">{% for player in red_team.split('/') %}<div>{{ player }}</div>{% endfor %}</td>`;;
   COURSE.par.forEach((p, i) => {
-    team1ScoreRow += `<td><input type="number" min="1"  max="${p + 3}" data-hole="${i}" value="${SAVED.red[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(1, {{ match_id }}, 'red', this)"></td>`;
+    team1ScoreRow += `<td><button type="button" class="score-box" data-team="red" data-hole="${i}" data-par="${p}" data-name="{{ red_team }}"></button></td>`;
   });
   team1ScoreRow += `
     <td class="summary" id="team1-total">0</td>
@@ -150,7 +160,7 @@ function buildScorecard() {
   let team2ScoreRow = `<tr id="team2-row">
     <td class="row-label">{% for player in blue_team.split('/') %}<div>{{ player }}</div>{% endfor %}</td>`;
   COURSE.par.forEach((p, i) => {
-    team2ScoreRow += `<td><input type="number" min="1" max="${p + 3}" data-hole="${i}" value="${SAVED.blue[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(1, {{ match_id }}, 'blue', this)"></td>`;
+    team2ScoreRow += `<td><button type="button" class="score-box" data-team="blue" data-hole="${i}" data-par="${p}" data-name="{{ blue_team }}"></button></td>`;
   });
   team2ScoreRow += `
     <td class="summary" id="team2-total">0</td>
@@ -163,23 +173,19 @@ function buildScorecard() {
 }
 
 function updateAll(){
-  updateTeamTotals("team1");
-  updateTeamTotals("team2");
+  updateTeamTotals("team1", SAVED.red);
+  updateTeamTotals("team2", SAVED.blue);
   updatePoints();
 }
 
-function updateTeamTotals(teamId) {
-  const inputs = document.querySelectorAll(`#${teamId}-row input`);
+function updateTeamTotals(teamId, scores) {
   let totalScore = 0;
   let playedPar = 0;
 
-  inputs.forEach(input => {
-    const val = input.valueAsNumber;
-    const holeIdx = parseInt(input.dataset.hole, 10);
-
-    if (input.checkValidity() && Number.isInteger(val)) {
-        totalScore += val;
-        playedPar += COURSE.par[holeIdx];
+  scores.forEach((score, hole) => {
+    if (score !== null) {
+        totalScore += score;
+        playedPar += COURSE.par[hole];
     }
   });
 
@@ -191,27 +197,22 @@ function updateTeamTotals(teamId) {
 }
 
 function updatePoints(){
-  const team1Inputs = document.querySelectorAll("#team1-row input");
-  const team2Inputs = document.querySelectorAll("#team2-row input");
+  const team1Boxes = document.querySelectorAll("#team1-row .score-box");
+  const team2Boxes = document.querySelectorAll("#team2-row .score-box");
   let team1Points = 0;
   let team2Points = 0;
 
   for (let i = 0; i < COURSE.par.length; i++) {
-    const score1 = team1Inputs[i].valueAsNumber;
-    const score2 = team2Inputs[i].valueAsNumber;
-    const cell1 = team1Inputs[i].closest("td");
-    const cell2 = team2Inputs[i].closest("td");
+    const score1 = SAVED.red[i];
+    const score2 = SAVED.blue[i];
+    const cell1 = team1Boxes[i].closest("td");
+    const cell2 = team2Boxes[i].closest("td");
 
-    // Only compare if BOTH teams have entered a valid score for hole i
-    if (
-    team1Inputs[i].checkValidity() &&
-    team2Inputs[i].checkValidity() &&
-    Number.isInteger(score1) &&
-    Number.isInteger(score2)
-    ) {
-      cell1.classList.remove("red-win");
-      cell2.classList.remove("blue-win");
+    cell1.classList.remove("red-win");
+    cell2.classList.remove("blue-win");
 
+    // Only compare if BOTH teams have a score for hole i
+    if (score1 !== null && score2 !== null) {
       if (score1 < score2) {
         team1Points += 1;
         cell1.classList.add("red-win");
@@ -227,7 +228,14 @@ function updatePoints(){
 }
 
 buildScorecard();
-updateAll();
+initScoring({
+  round: 1,
+  cardId: {{ match_id }},
+  card: SAVED,
+  maxButton: hole => COURSE.par[hole] + 3,
+  allowHigher: false,
+  onChange: updateAll
+});
 </script>
 </body>
 </html>

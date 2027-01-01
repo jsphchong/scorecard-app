@@ -29,7 +29,6 @@
     th { background: #fff; color: #222; }
     .row-label { text-align: left; font-weight: bold; background: #e9ecef; color: #222; }
     .summary { font-weight: bold; background: #f8f9fa; }
-    input[type="number"] { width: 42px; text-align: center; border: 1px solid #bbb; border-radius: 4px; padding: 4px; font-size: 1rem; }
 
     #score-row.red-team .row-label { background-color: #dc2626; color: white; }
     #score-row.blue-team .row-label { background-color: #2563eb; color: white; }
@@ -60,7 +59,6 @@
       body { padding: 10px; }
       .card-wrap { padding: 10px; }
       th, td { padding: 6px 3px; font-size: 0.8rem; }
-      input[type="number"] { width: 34px; padding: 4px 0; }
       .row-label { width: 56px; min-width: 56px; max-width: 56px; white-space: normal; overflow-wrap: anywhere; }
       tr > :nth-last-child(-n+3) { padding-left: 2px; padding-right: 2px; font-size: 0.7rem; }
       /* Each right offset is the total width (content + 5px) of the columns after it */
@@ -87,11 +85,11 @@
   </div>
 </div>
 
-{% include "_save_score.html" %}
+{% include "_score_dialog.html" %}
 
 <script>
 const COURSE = {{ course|tojson }};
-const SAVED = {{ saved|tojson }}["{{ group.team }}"];
+const SAVED = {{ saved|tojson }};
 
 function buildScorecard() {
   document.getElementById("course-title").textContent = COURSE.name;
@@ -118,7 +116,7 @@ function buildScorecard() {
   let scoreRow = `<tr id="score-row" class="{{ group.team }}-team">
     <td class="row-label">Score</td>`;
   COURSE.par.forEach((p, i) => {
-    scoreRow += `<td><input type="number" min="1" data-hole="${i}" value="${SAVED[i] ?? ''}" autocomplete="off" oninput="updateAll()" onchange="saveScore(2, {{ group_id }}, '{{ group.team }}', this)"></td>`;
+    scoreRow += `<td><button type="button" class="score-box" data-team="{{ group.team }}" data-hole="${i}" data-par="${p}" data-name="{{ group.name }}"></button></td>`;
   });
   scoreRow += `
     <td class="summary" id="total">0</td>
@@ -133,17 +131,18 @@ function updateAll() {
   let totalScore = 0;
   let playedPar = 0;
 
-  document.querySelectorAll("#score-row input").forEach(input => {
-    const score = input.valueAsNumber;
-    const par = COURSE.par[parseInt(input.dataset.hole, 10)];
-    const isValid = input.checkValidity() && Number.isInteger(score);
+  document.querySelectorAll("#score-row .score-box").forEach(button => {
+    const hole = Number(button.dataset.hole);
+    const score = SAVED["{{ group.team }}"][hole];
+    const par = COURSE.par[hole];
+    const played = score !== null;
 
-    if (isValid) {
+    if (played) {
       totalScore += score;
       playedPar += par;
     }
 
-    input.closest("td").classList.toggle("under-par", isValid && score < par);
+    button.closest("td").classList.toggle("under-par", played && score < par);
   });
 
   const diff = totalScore - playedPar;
@@ -155,7 +154,14 @@ function updateAll() {
 }
 
 buildScorecard();
-updateAll();
+initScoring({
+  round: 2,
+  cardId: {{ group_id }},
+  card: SAVED,
+  maxButton: () => 8,
+  allowHigher: true,
+  onChange: updateAll
+});
 </script>
 </body>
 </html>

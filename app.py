@@ -230,11 +230,19 @@ def get_scoreboard():
         "win_probability": win_probability_history(cards),
     })
 
-@app.route("/api/scores/<int:round_number>/<int:card_id>", methods=["POST"])
-def save_score(round_number, card_id):
+def check_scorecard(round_number, card_id):
     card_count = {1: len(MATCHES), 2: len(ROUND2_GROUPS)}.get(round_number, 0)
     if not 1 <= card_id <= card_count:
-        return jsonify({"error": "Invalid scorecard"}), 404
+        abort(404)
+
+@app.route("/api/scores/<int:round_number>/<int:card_id>")
+def get_scores(round_number, card_id):
+    check_scorecard(round_number, card_id)
+    return jsonify(db.card_scores(round_number, card_id, len(COURSE["par"])))
+
+@app.route("/api/scores/<int:round_number>/<int:card_id>", methods=["POST"])
+def save_score(round_number, card_id):
+    check_scorecard(round_number, card_id)
 
     data = request.get_json(silent=True) or {}
     team, hole, strokes = data.get("team"), data.get("hole"), data.get("strokes")
@@ -243,14 +251,21 @@ def save_score(round_number, card_id):
     if team not in teams or type(hole) is not int or not 0 <= hole < len(COURSE["par"]):
         return jsonify({"error": "Invalid team or hole"}), 400
 
+    # "expected" is the score the user saw before choosing the new one
+    expected = data.get("expected")
+    if "expected" not in data or not (expected is None or type(expected) is int):
+        return jsonify({"error": "Missing or invalid expected score"}), 400
+
     if strokes is not None:
         # Round 1 allows at most par + 3; round 2 has no upper limit
         highest = COURSE["par"][hole] + 3 if round_number == 1 else 99
         if type(strokes) is not int or not 1 <= strokes <= highest:
             return jsonify({"error": "Invalid score"}), 400
 
-    db.save_score(round_number, card_id, team, hole, strokes)
-    return jsonify({"success": True})
+    saved = db.save_score(round_number, card_id, team, hole, strokes, expected)
+    # Either way, send back the latest card so the page can show it
+    card = db.card_scores(round_number, card_id, len(COURSE["par"]))
+    return jsonify(card), 200 if saved else 409
 
 # Stop browsers showing an old copy of a scorecard, e.g. after pressing Back
 @app.after_request
